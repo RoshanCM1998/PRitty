@@ -17,7 +17,12 @@ PRitty.TimelineReorder = {
     const newOuter = document.querySelector(S.CONV_OUTER);
     const oldOuter = document.querySelector(S.CONV_OUTER_OLD);
     const timelineActions = document.querySelector(".discussion-timeline-actions");
-    const isNewDOM = !!newOuter && (!timelineActions || timelineActions.children.length === 0);
+    // New DOM is identified by the outer container actually wrapping the timeline —
+    // NOT by whether .discussion-timeline-actions has children. GitHub renders the
+    // deployment/merge status box ("This branch has not been deployed") into that
+    // container intermittently, which previously flipped this to the legacy branch
+    // and bailed out (oldOuter is null on new DOM), silently dropping the reorder.
+    const isNewDOM = !!newOuter && newOuter.contains(discussion);
 
     const outer = isNewDOM ? newOuter : oldOuter;
     if (!outer) return;

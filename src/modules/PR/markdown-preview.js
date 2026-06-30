@@ -93,7 +93,7 @@ PRitty.MarkdownPreview = {
     }
 
     const render = () => {
-      preview.innerHTML = marked.parse(textarea.value || '');
+      preview.innerHTML = DOMPurify.sanitize(marked.parse(textarea.value || ''));
     };
 
     // Initial render + re-render on focus (catches pre-filled text from edits)
