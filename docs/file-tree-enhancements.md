@@ -21,8 +21,8 @@ Three enhancements for the file tree sidebar in the Files Changed tab:
 #### Initial Load
 
 1. Parse GitHub's embedded JSON from `script[data-target="react-app.embeddedData"]`
-2. Extract `diffSummaries` array → build a `Map<filePath, boolean>` from `{ path, markedAsViewed }`
-3. Use this map to set all checkboxes on first render (avoids N individual DOM queries)
+2. Extract `diffSummaries` → build a `Map<diffId, boolean>` from `{ pathDigest, markedAsViewed }`
+3. Use it only for files whose diff is not rendered yet. The native Viewed button wins when present: the JSON is missing after in-page navigation and never updates
 
 #### Checkbox Injection
 
@@ -30,9 +30,9 @@ For each `li[role="treeitem"]` in the file tree, a small checkbox (`.pritty-tree
 
 #### File Checkbox Behavior
 
-- **On inject:** Look up `viewedMap.get(filePath)` → set checkbox checked state
+- **On inject:** Read the native Viewed button, else `viewedMap.get(diffId)`; corrected again when the diff renders
 - **On click:** Find the matching diff's native Viewed button → call `.click()` on it → update checkbox
-- **Matching logic:** Tree item → `_getFilePathFromTreeItem()` → find diff via `js-expand-all-difflines-button[data-file-path]` → traverse up to diff container
+- **Matching logic:** the tree row's link is `href="#diff-<hash>"`, and `diff-<hash>` is the diff container's id
 
 #### Folder Checkbox Behavior
 
@@ -68,8 +68,8 @@ On file link click (skips folders and checkbox clicks):
 
 1. **Let native scroll behavior happen** (no `preventDefault`)
 2. Find the matching diff container
-3. **Expand collapsed diff:** Check if header has `collapsed` class → click the toggle button
-4. **Expand all lines:** After 300ms delay (for render), click the `js-expand-all-difflines-button`
+3. **Expand collapsed diff:** if the header shows the right-pointing chevron, click that button
+4. **Expand all lines:** click the expand-all button once it exists (waits up to 3s). It is a toggle, so it is only matched while it shows the unfold icon
 
 ---
 
@@ -77,17 +77,17 @@ On file link click (skips folders and checkbox clicks):
 
 ### How It Works
 
-An `IntersectionObserver` watches all diff containers (`copilot-diff-entry, div[id^='diff-']`). When a diff enters or exits the top ~30% of the viewport (below the sticky toolbar), the matching tree item gets a highlight class.
+An `IntersectionObserver` watches all diff containers (`DIFF_CONTAINER`). When a diff enters or exits the top ~30% of the viewport (below the sticky toolbar), the matching tree item gets a highlight class.
 
 **Detection zone:** `rootMargin: "-80px 0px -70% 0px"` — 80px top offset for the sticky toolbar, bottom 70% excluded so only the file you're actively reading is highlighted.
 
 **On intersection change:**
-1. Track which file paths are currently visible (via `data-file-path` on expand buttons)
+1. Track which file paths are currently visible (by diff container id)
 2. Remove `pritty-tree-active` from all tree items
 3. Add `pritty-tree-active` to matching tree items
 4. Auto-scroll the sidebar to keep the first active item visible (`scrollIntoView({ block: "nearest" })`)
 
-**Performance:** IntersectionObserver is passive — zero main-thread cost during scroll. A `Map<filePath, treeItem>` is built once at init for O(1) lookups.
+**Performance:** IntersectionObserver is passive — zero main-thread cost during scroll. A `Map<diffId, treeItem>` is built once at init for O(1) lookups.
 
 ---
 
@@ -101,9 +101,10 @@ All defined in `PRitty.Selectors` (`src/core/namespace.js`):
 | `FILE_TREE_ROOT` | `#pr-file-tree ul[role="tree"]` | Tree root for event delegation |
 | `FILE_TREE_ITEM` | `#pr-file-tree li[role="treeitem"]` | Individual tree items |
 | `FILE_TREE_ITEM_CONTENT` | `.PRIVATE_TreeView-item-content` | Content area within tree item |
-| `DIFF_FILE_HEADER` | `[class*="DiffFileHeader-module__diff-file-header"]` | Diff file header |
-| `DIFF_EXPAND_ALL_BTN` | `.js-expand-all-difflines-button` | Expand all lines button |
-| `DIFF_VIEWED_BTN` | `button[class*="MarkAsViewedButton-module"]` | Native "Viewed" toggle button |
+| `DIFF_CONTAINER` | `[role="region"][id^="diff-"]` | One file's diff |
+| `DIFF_FILE_HEADER` | `[data-diff-header-wrapper]` | Diff file header |
+| `DIFF_EXPAND_ALL_BTN` | `.js-expand-all-difflines-button:has(.octicon-unfold)` | Expand all lines button |
+| `DIFF_VIEWED_BTN` | `button[data-telemetry-action="pull_requests.diff.toggle_viewed"]` | Native "Viewed" toggle button |
 
 ---
 

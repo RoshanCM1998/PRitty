@@ -12,13 +12,12 @@
  * Two different GitHub comment form architectures:
  *
  * FILES CHANGED TAB (Primer React MarkdownEditor):
- *   Selector: [class*="MarkdownEditor-module__container"]  (CSS-module hashed)
- *   Structure: MarkdownEditor-module__container
- *                └─ MarkdownInput-module__inputWrapper
- *                     └─ InlineAutocomplete-module__container
- *                          └─ MarkdownInput-module__textArea  ← gets displayNone on Preview
- *                               ├─ textarea
- *                               └─ .pritty-local-preview  ← inserted here (hides with parent)
+ *   Selector: fieldset:has(textarea[aria-label="Markdown value"])
+ *   Structure: fieldset
+ *                └─ … input wrapper  ← hidden by GitHub on Preview
+ *                     └─ span
+ *                          ├─ textarea
+ *                          └─ .pritty-local-preview  ← inserted here (hides with parent)
  *   CSS override: flex-wrap:wrap on textArea span so preview wraps below textarea.
  *
  * CONVERSATION TAB (standard GitHub tab-container web component):
@@ -74,8 +73,8 @@ PRitty.MarkdownPreview = {
 
     // Insert inside the write area so preview auto-hides when Preview tab is active.
     //
-    // Files Changed tab: insert inside textareaSpan (MarkdownInput-module__textArea).
-    //   That span gets displayNone when Preview tab is clicked → our preview hides with it.
+    // Files Changed tab: insert inside the textarea's wrapper span.
+    //   Its ancestor is hidden when Preview tab is clicked → our preview hides with it.
     //   CSS adds flex-wrap:wrap so our div wraps below the textarea.
     //
     // Conversation tab: insert inside file-attachment[role="tabpanel"] (the write panel).

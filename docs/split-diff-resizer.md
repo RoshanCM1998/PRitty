@@ -27,7 +27,7 @@ div[role="region"][id^="diff-"]         ← file diff container
         col                             ← RIGHT code col ← width set by resizer
 ```
 
-**Split view detection:** `td.right-side-diff-cell` exists only in split view.
+**Split view detection:** `DIFF_SPLIT_COL` — side-by-side tables have 4 columns; unified view, and added/deleted files in any view, have 3.
 
 **Resizing math:**
 - `gutterPx(col)` reads the gutter width from `col.getAttribute("width")` or `col.style.width`, falling back to `44`
@@ -61,11 +61,11 @@ Handle `left` position = `gutterPx(cols[0]) + leftColWidth` px (left gutter widt
 
 `init()` is called from `content.js` MutationObserver when:
 - `[data-testid="progressive-diffs-list"]` is present
-- `td.right-side-diff-cell` exists (split view active)
+- `DIFF_SPLIT_COL` matches (split view active)
 - `ENHANCED_ATTR` is not yet set
 
 `destroy()` is called when:
-- `td.right-side-diff-cell` disappears (unified view activated)
+- `DIFF_SPLIT_COL` no longer matches (unified view activated)
 - `ENHANCED_ATTR` is set (was previously enhanced)
 
 ---

@@ -63,6 +63,7 @@ PRitty.SplitDiffResizer = {
 
     // cols[1].style.width is already set by _applyRatioToTable called just before this
     const cols = table.querySelectorAll(":scope > colgroup > col");
+    if (cols.length !== 4) return;
     const leftGutter  = this._gutterPx(cols[0]);
     const rightGutter = this._gutterPx(cols[2]);
     const leftPx = parseInt(cols[1]?.style.width)
@@ -140,7 +141,7 @@ PRitty.SplitDiffResizer = {
   /** Initialize: inject handles into all current split diff tables and start observers. */
   init() {
     const diffsList = document.querySelector('[data-testid="progressive-diffs-list"]');
-    if (!diffsList || !document.querySelector("td.right-side-diff-cell")) return;
+    if (!diffsList || !diffsList.querySelector(PRitty.Selectors.DIFF_SPLIT_COL)) return;
 
     this._diffsList = diffsList;
     diffsList.setAttribute(this.ENHANCED_ATTR, "true");

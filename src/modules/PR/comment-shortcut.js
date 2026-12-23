@@ -2,7 +2,7 @@
  * PRitty — Comment Shortcut
  * Controlled by the `commentShortcut` setting (toggle in popup).
  *
- * - Removes "Start a review" buttons from inline diff comment forms so
+ * - Hides "Start a review" buttons in inline diff comment forms so
  *   they never appear in the UI.
  * - Intercepts Ctrl+Enter in any PR comment textarea and clicks the
  *   direct-comment button ("Reply" / "Add single comment" / "Comment"),
@@ -10,7 +10,8 @@
  *
  * GitHub DOM notes (verified against live Primer React rendering):
  * - Action buttons are type="button", NOT type="submit"
- * - Comment form is NOT a <form> — container is [class*="MarkdownEditor-module__container"]
+ * - Comment form is NOT a <form> — container is a <fieldset> (Selectors.MD_EDITOR_REACT)
+ * - Unavailable buttons use aria-disabled="true", not the disabled property
  * - GitHub renders two copies of each button: one with aria-hidden="true" (ghost for layout)
  *   and one visible. We must exclude the aria-hidden copies.
  */
@@ -27,18 +28,14 @@ PRitty.CommentShortcut = {
   },
 
   /**
-   * Remove all visible "Start a review" buttons from the DOM.
-   * Called on every MutationObserver tick so inline forms are cleaned up
-   * as soon as GitHub renders them.
+   * Hide all "Start a review" buttons. Hidden rather than removed: React owns the
+   * node and throws if it is gone. React may also reuse it for "Add review comment",
+   * so un-hide when the label changes.
    */
   removeStartReviewButtons() {
-    const containers = document.querySelectorAll('[class*="MarkdownEditor-module__container"]');
-    containers.forEach(c => {
+    document.querySelectorAll(PRitty.Selectors.MD_EDITOR_REACT).forEach(c => {
       c.querySelectorAll('button').forEach(btn => {
-        if (btn.textContent.trim() === 'Start a review' &&
-            btn.getAttribute('aria-hidden') !== 'true') {
-          btn.remove();
-        }
+        btn.classList.toggle('pritty-hidden', btn.textContent.trim() === 'Start a review');
       });
     });
   },
@@ -48,11 +45,11 @@ PRitty.CommentShortcut = {
     if (e.target.tagName !== 'TEXTAREA') return;
 
     // GitHub comment forms are not <form> elements — scope to the MarkdownEditor container
-    const container = e.target.closest('[class*="MarkdownEditor-module__container"]');
+    const container = e.target.closest(PRitty.Selectors.MD_EDITOR_REACT);
     if (!container) return;
 
     const btn = this._findDirectCommentBtn(container);
-    if (!btn || btn.disabled) return;
+    if (!btn || btn.disabled || btn.getAttribute('aria-disabled') === 'true') return;
 
     e.preventDefault();
     e.stopImmediatePropagation();

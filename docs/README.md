@@ -4,7 +4,7 @@
 
 PRitty brings Azure DevOps-style pull request experience to GitHub — quick actions, reversed timelines, and streamlined navigation.
 
-**Activates on:** `https://github.com/*/pull/*` (PR features) and `https://github.com/*/*` (repo features)
+**Activates on:** `https://github.com/*`. PR features switch on only at `/pull/<n>` URLs — loading everywhere is required because opening a PR from a list never reloads the page
 
 ---
 
@@ -44,7 +44,7 @@ Injects a **"Branches"** tab into GitHub's repository-level nav bar (Code / Issu
 
 **Selector used:** `PRitty.Selectors.REPO_NAV` (`nav[aria-label="Repository"]`)
 
-**Self-bootstraps** — has its own `content_scripts` entry in `manifest.json`; not orchestrated by `content.js`.
+**Self-bootstraps** — not orchestrated by `content.js`.
 
 ---
 
@@ -98,7 +98,8 @@ Reverses the commit list to show **newest commits first** using pure CSS. Locate
 
 ```css
 /* Reverse commit date groups and individual commit lists */
-[data-testid="commits-list"] > div {
+.pritty-pr [data-testid="commits-list"] > ol {
+  display: flex;
   flex-direction: column-reverse;
 
   ul {
@@ -115,8 +116,8 @@ Reverses the commit list to show **newest commits first** using pure CSS. Locate
 **DOM structure targeted:**
 ```
 [data-testid="commits-list"]
-  └── div                     ← reversed (commit date groups)
-       └── ul                 ← reversed (individual commits)
+  └── ol                      ← reversed (commit date groups)
+       └── li … ul            ← reversed (individual commits)
             ├── li (newest)   ← now appears first
             └── li (oldest)   ← now appears last
 ```
@@ -130,20 +131,11 @@ No JS involved — pure CSS `flex-direction: column-reverse` survives SPA naviga
 Reverses the **"Select commits to view"** dropdown in the Files Changed tab so newest commits appear first. Located in `styles/base.css` under the `Files Changes Tab` section comment.
 
 ```css
-/* Primary selector — semantic aria-label */
 ul[aria-label="Select a range of commits"] {
   display: flex;
   flex-direction: column-reverse;
 }
-
-/* Fallback — GitHub's internal class (in case label changes) */
-ul.prc-ActionList-GroupList-V5B3- {
-  display: flex;
-  flex-direction: column-reverse;
-}
 ```
-
-Two selectors for resilience: `aria-label` is stable and semantic, the class-based one acts as fallback.
 
 No JS involved — pure CSS.
 
@@ -198,9 +190,9 @@ A draggable vertical separator between the left (old code) and right (new code) 
 
 ### 10. Comment Shortcut
 
-Removes the **"Start a review"** button from inline diff comment forms and makes **Ctrl+Enter** post a direct comment immediately instead of queuing a review.
+Hides the **"Start a review"** button from inline diff comment forms and makes **Ctrl+Enter** post a direct comment immediately instead of queuing a review.
 
-- **"Start a review"** is removed from the DOM on every MutationObserver tick (as GitHub re-renders inline forms dynamically).
+- **"Start a review"** is hidden on every MutationObserver tick (as GitHub re-renders inline forms dynamically).
 - **Ctrl+Enter** is intercepted in capture phase; the extension clicks "Reply", "Add single comment", or "Comment" depending on the form context.
 - Controlled by the `commentShortcut` toggle in the PRitty popup (toolbar icon).
 
@@ -230,8 +222,8 @@ Shows the markdown **textarea and rendered preview simultaneously** in PR commen
 
 Highlights GitHub's merge conflict section with a **subtle warning background** (light tomato red) so it stands out instead of blending in with the page.
 
-- **Pure CSS** — no JavaScript needed; uses a case-insensitive attribute selector on the conflict `<section>`
-- **Selector:** `section[aria-label*="onflict" i]` — matches GitHub's `aria-label="Conflicts"` regardless of casing
+- **Pure CSS** — no JavaScript needed; styles the merge box's conflict `<section>`
+- **Selector:** `section[aria-label="Conflicts"]:has(.octicon-alert-fill)` — clean PRs have the same section with a check icon
 
 **Code:** `styles/base.css` (Merge Conflict Highlight section)
 
@@ -248,15 +240,15 @@ Enhances the visual appearance of **markdown file previews** on GitHub repositor
 - **Horizontal rules** — gradient fade instead of a hard line
 - **Code blocks** — border + rounded corners for `pre`, accent-tinted background for inline `code`
 
-Uses `[class*="BlobContent-module__"]` attribute-contains selectors to survive CSS-module hash changes. All CSS rules are gated behind `body.pritty-md-blob-preview` class, toggled by JS based on the `markdownBlobPreview` setting.
+Matches only the local class name (`[class*="markdownBlob"]`) to survive CSS-module naming changes. All CSS rules are gated behind `body.pritty-md-blob-preview` class, toggled by JS based on the `markdownBlobPreview` setting.
 
 **Code:** `src/modules/Repo/markdown-blob-preview.js`, `styles/markdown-blob-preview.css`
 
 **Settings:** `markdownBlobPreview` toggle in the PRitty popup (default: on)
 
-**Activated on:** All repo pages (`github.com/*/*`) via the first `content_scripts` entry in `manifest.json`.
+**Activated on:** All GitHub pages.
 
-**Self-bootstraps** — has its own `content_scripts` entry in `manifest.json`; not orchestrated by `content.js`.
+**Self-bootstraps** — not orchestrated by `content.js`.
 
 ---
 
@@ -264,9 +256,9 @@ Uses `[class*="BlobContent-module__"]` attribute-contains selectors to survive C
 
 A **re-run button** (sync icon) injected into each Azure Pipelines check row in the expanded checks list. Hovering a row reveals the button; clicking it auto-posts `/azp run <pipeline_name>` as a PR comment.
 
-- **Detection:** A check row is treated as Azure if its `<h4>` contains an `<a>` whose `href` includes `visualstudio.com` or `dev.azure.com`
+- **Detection:** A check row is treated as Azure if its avatar is the Azure Pipelines GitHub App (`/in/9426`), or its title links to `visualstudio.com` / `dev.azure.com`
 - **Pipeline name:** Taken from the `<span>` text inside that anchor (e.g., `"Crew (App Stores) - CI"`)
-- **Button placement:** Injected as `afterbegin` of `[class*="ActionBar-module__container"]` — before the existing kebab menu button
+- **Button placement:** Injected as `afterbegin` of `[data-action="open_check_actions"] > div` — before the existing kebab menu button
 - **Comment posting:** Fills and submits GitHub's native comment textarea. If on a non-Conversation tab, switches there first, then posts
 - **Re-injection safety:** Button presence (`.pritty-rerun-btn`) is the de-duplication guard — these buttons do NOT carry `data-pritty-injected` to avoid conflicting with `inject()`'s cleanup cycle
 
@@ -296,6 +288,7 @@ manifest.json                              ← Extension config, load order, URL
 ├── src/
 │   ├── core/
 │   │   ├── namespace.js                   ← Global PRitty namespace + DOM selectors
+│   │   ├── page-scope.js                  ← Marks <html> with .pritty-pr on PR pages
 │   │   ├── settings.js                    ← Feature toggles (chrome.storage.sync)
 │   │   ├── icons.js                       ← SVG icon library
 │   │   └── utils.js                       ← Shared DOM helpers
@@ -333,15 +326,16 @@ manifest.json                              ← Extension config, load order, URL
 
 ### Script Load Order (defined in `manifest.json`)
 
-**Repo pages** (`github.com/*/*`) — first content_scripts entry:
-1. `namespace.js` → `settings.js` → `Repo/branches-nav-button.js` → `Repo/markdown-blob-preview.js`
+Both entries match `https://github.com/*`.
 
-**PR pages** (`github.com/*/pull/*`) — second content_scripts entry (both entries run; `namespace.js` is idempotent):
+**At `document_start`:** `namespace.js` → `page-scope.js`
 
-1. `namespace.js` → `settings.js` → `icons.js` → `utils.js` (core)
-2. `PR/action-buttons-bar/github-state.js` (state reader)
+**At `document_idle`:**
+
+1. `settings.js` → `Repo/branches-nav-button.js` → `Repo/markdown-blob-preview.js` (repo features)
+2. `icons.js` → `utils.js` → `PR/action-buttons-bar/github-state.js` (shared)
 3. `PR/checks-rerun.js` → `PR/comment-shortcut.js` → `PR/action-buttons-bar/pr-actions-button.js` → `PR/action-buttons-bar/review-button.js` (action bar modules)
-4. `PR/Conversation/timeline-reorder.js` → `PR/scroll-top.js` → `PR/File Changes/diff-nav-buttons.js` → `PR/File Changes/split-diff-resizer.js` → `PR/File Changes/file-tree-enhancements.js` → `PR/File Changes/markdown-preview.js` (PR modules)
+4. `PR/Conversation/timeline-reorder.js` → `PR/scroll-top.js` → `PR/File Changes/diff-nav-buttons.js` → `PR/File Changes/split-diff-resizer.js` → `PR/File Changes/file-tree-enhancements.js` → `PR/markdown-preview.js` (PR modules)
 5. `PR/action-buttons-bar/header-actions.js` (feature assembly)
 6. `content.js` (bootstrap)
 
@@ -350,25 +344,17 @@ CSS (`base.css`, `buttons.css`) is injected before any JS runs.
 ### Initialization Flow
 
 ```
-Page loads on github.com/*/pull/*
+Any github.com page loads
   ↓
-content.js init() verifies URL matches /pull/\d+/
+page-scope.js marks <html> with .pritty-pr when the URL is a PR
   ↓
-PRitty.Settings.load() → awaits chrome.storage.sync
+content.js init() → PRitty.Settings.load()
   ↓
-inject() → cleans old PRitty elements → appends floating action bar
+enhance() → applies every enabled PR feature (does nothing outside PRs)
   ↓
-ScrollTop.create() → appends scroll button
-  ↓
-CommentShortcut.init() + removeStartReviewButtons() [if enabled]
-  ↓
-MarkdownPreview.enhance() [if enabled]
-  ↓
-MutationObserver watches document.body
-  ├── SPA navigation detected → re-runs inject()
-  ├── Discussion container reset → re-applies TimelineReorder
-  ├── removeStartReviewButtons() on each tick [if enabled]
-  └── MarkdownPreview.enhance() on each tick [if enabled]
+MutationObserver on <html> re-runs enhance() on each DOM change
+  ├── PR opened from a list → features appear without a refresh
+  └── PR left → action bar and scroll button removed
 ```
 
 ---

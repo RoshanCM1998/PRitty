@@ -121,7 +121,7 @@ Opens GitHub's native review dialog on the Files Changed tab:
 User clicks "Submit Review" dropdown item
   ↓
 Check current tab via GitHubState.getCurrentTab()
-  ├── Already on "files" → find and click native "Submit review" button
+  ├── Already on "files" → find (`NATIVE_REVIEW_BTN`) and click native "Submit review" button
   └── Other tab:
         1. Click "Files changed" tab
         2. MutationObserver waits for "Submit review" button to appear

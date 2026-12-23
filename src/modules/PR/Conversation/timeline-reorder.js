@@ -8,10 +8,12 @@
 PRitty.TimelineReorder = {
   REORDERED_ATTR: "data-pritty-reordered",
 
+  /** Safe to call repeatedly — GitHub can load the PR body after the timeline. */
   apply() {
     const S = PRitty.Selectors;
     const discussion = document.querySelector(S.CONV_TIMELINE);
-    if (!discussion || discussion.hasAttribute(this.REORDERED_ATTR)) return;
+    if (!discussion) return;
+    if (discussion.hasAttribute(this.REORDERED_ATTR) && !discussion.querySelector(S.CONV_PR_BODY)) return;
 
     // --- Detect DOM version ---
     const newOuter = document.querySelector(S.CONV_OUTER);

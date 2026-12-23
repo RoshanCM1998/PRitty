@@ -65,9 +65,8 @@
    ============================================ */
 
 /* Full-width layout — attribute-contains selector survives hash changes */
-[class*="prc-PageLayout-ContentWrapper"],
-[class*="prc-PageLayout-Content-"],
-.new-discussion-timeline, .js-check-all-container /*old*/
+.pritty-pr [class*="prc-PageLayout-ContentWrapper"],
+.pritty-pr [class*="prc-PageLayout-Content-"]
 {
   max-width: 100% !important;
 }
@@ -106,20 +105,21 @@
   border-top: none !important;
 }
 
-body:not(.pritty-show-conv-activity) #issue-comment-box {
+.pritty-pr body:not(.pritty-show-conv-activity) #issue-comment-box {
   /* Hide Github suggestion and guidelines*/
   & > div > div:nth-last-child(1), & > div > div:nth-last-child(2) {
     display: none !important;
   }
 }
 
-body:not(.pritty-show-conv-activity) [data-channel-event-name="labels_updated"],
-body:not(.pritty-show-conv-activity) [data-channel-event-name="projects_updated"],
-body:not(.pritty-show-conv-activity) [data-channel-event-name="milestone_updated"] {
+.pritty-pr body:not(.pritty-show-conv-activity) [data-channel-event-name="labels_updated"],
+.pritty-pr body:not(.pritty-show-conv-activity) [data-channel-event-name="projects_updated"],
+.pritty-pr body:not(.pritty-show-conv-activity) [data-channel-event-name="milestone_updated"] {
   display: none !important;
 }
 
-[data-channel-event-name="reviewers_updated"] > form > span {
+/* Reviewer rows only — the span also holds a merge-requirements note */
+.pritty-pr [data-channel-event-name="reviewers_updated"] > form > span > div {
   font-size: 1.25rem !important;
 
   svg {
@@ -132,11 +132,12 @@ body:not(.pritty-show-conv-activity) [data-channel-event-name="milestone_updated
             Commites Tab
    ============================================ */
 
-#diff-comparison-viewer-container { /*Same for Conversatioin tab!*/
+.pritty-pr #diff-comparison-viewer-container { /*Same for Conversatioin tab!*/
   max-width: 100% !important;
 }
 
-[data-testid="commits-list"] > div {
+.pritty-pr [data-testid="commits-list"] > ol {
+  display: flex;
   flex-direction: column-reverse;
 
   ul {
@@ -152,6 +153,10 @@ body:not(.pritty-show-conv-activity) [data-channel-event-name="milestone_updated
 /* ============================================
             Files Changes Tab
    ============================================ */
+
+.pritty-hidden {
+  display: none !important;
+}
 
 /* === File Tree Enhancements === */
 .pritty-tree-checkbox {
@@ -223,17 +228,11 @@ ul[aria-label="Select a range of commits"] {
   flex-direction: column-reverse;
 }
 
-/*Select commits to view Fallback*/
-ul[class*="prc-ActionList-GroupList"] {
-  display: flex;
-  flex-direction: column-reverse;
-}
-
 /* === Quick Markdown Preview (local rendering via marked.js) === */
-/* Files Changed tab: the textArea span is inline-flex row — add flex-wrap so
+/* Files Changed tab: the textarea's wrapper span is inline-flex row — add flex-wrap so
    our preview div (with flex-basis:100%) wraps below the textarea instead of
    sitting beside it. Only applies inside .pritty-quick-preview. */
-.pritty-quick-preview [class*="MarkdownInput-module__textArea"] {
+.pritty-quick-preview span:has(> textarea) {
   flex-wrap: wrap;
 }
 
@@ -248,7 +247,7 @@ ul[class*="prc-ActionList-GroupList"] {
 }
 
 /* === Merge Conflict Highlight === */
-section[aria-label*="conflict" i]:has(li) {
+section[aria-label="Conflicts"]:has(.octicon-alert-fill) {
   background-color: rgba(248, 81, 73, 0.2) !important;
   border: 1px solid rgba(248, 81, 73, 0.3) !important;
   border-radius: 6px;

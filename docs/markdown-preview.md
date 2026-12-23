@@ -10,7 +10,7 @@ Shows the markdown textarea and a live-rendered preview simultaneously in PR com
 
 Uses **marked.js** (~40 KB) for local markdown rendering. No GitHub API calls, no Write/Preview tab cycling, no fighting React.
 
-1. Detects unprocessed editor containers via two selectors: `PRitty.Selectors.MD_COMMENT_FORM` (current GitHub `tab-container`) and `PRitty.Selectors.MD_EDITOR_REACT` (legacy React editor)
+1. Detects unprocessed editor containers via two selectors: `PRitty.Selectors.MD_COMMENT_FORM` (Conversation, `tab-container`) and `PRitty.Selectors.MD_EDITOR_REACT` (Files Changed, React editor)
 2. Injects a PRitty-owned `<div class="pritty-local-preview markdown-body">` after the write area
 4. Listens to `input` events on the textarea, renders with `marked.parse()` (300ms debounce)
 5. Uses GitHub's `markdown-body` class for styling (already loaded on the page)
@@ -39,8 +39,8 @@ The textarea is never touched programmatically — no cursor jumping, no charact
 |----------|-----|-----------|---------|
 | `tab-container.js-previewable-comment-form` | Conversation | Stable (custom element + js- behavior class) | Comment form container (main + inline replies) |
 | `file-attachment[role="tabpanel"]` | Conversation | Stable (custom element + ARIA role) | Write panel; preview inserted inside (hides on Preview tab) |
-| `[class*="MarkdownEditor-module__container"]` | Files Changed | Moderate (CSS-module hash may change) | Primer React MarkdownEditor container |
-| `[class*="MarkdownInput-module__textArea"]` | Files Changed | Moderate (CSS-module hash may change) | Textarea wrapper span; preview inserted inside (gets displayNone on Preview tab) |
+| `fieldset:has(textarea[aria-label="Markdown value"])` | Files Changed | Stable (aria label) | Primer React MarkdownEditor container |
+| `span:has(> textarea)` | Files Changed | Stable (structure) | Textarea wrapper span; preview inserted inside (an ancestor is hidden on Preview tab) |
 
 ---
 
@@ -59,5 +59,4 @@ Each container is marked with `data-pritty-preview-enhanced` attribute after pro
 
 ## Integration Points in content.js
 
-- **`init()`** (~line 46): `PRitty.MarkdownPreview.enhance()` if `quickPreview` is enabled
-- **MutationObserver callback** (~line 101): Same call, catches newly rendered comment forms from SPA navigation and inline comment expansion
+- **`enhance()`**: `PRitty.MarkdownPreview.enhance()` if `quickPreview` is enabled. Runs at start and on every DOM change, so it catches comment forms rendered later

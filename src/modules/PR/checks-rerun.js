@@ -8,23 +8,20 @@ PRitty.ChecksRerun = {
 
   /**
    * Scan all check rows in the expanded checks list.
-   * Inject a re-run button on any row whose title links to Azure Pipelines.
+   * Inject a re-run button on any row reported by Azure Pipelines.
    */
   init() {
-    document.querySelectorAll('li[class*="ListItem-module__listItem"]').forEach(row => {
-      // Only Azure pipelines: href must contain visualstudio.com or dev.azure.com
-      const titleAnchor = row.querySelector(
-        'h4 a[href*="visualstudio.com"], h4 a[href*="dev.azure.com"]'
-      );
-      if (!titleAnchor) return;
+    const S = PRitty.Selectors;
+    document.querySelectorAll(S.CHECK_ROW).forEach(row => {
+      if (!row.querySelector(S.CHECK_ROW_AZURE)) return;
 
-      const actionBar = row.querySelector('[class*="ActionBar-module__container"]');
+      const actionBar = row.querySelector(S.CHECK_ROW_ACTIONS);
       if (!actionBar) return;
 
       // Skip if already injected (button presence is the source of truth)
       if (actionBar.querySelector('.pritty-rerun-btn')) return;
 
-      const pipelineName = titleAnchor.querySelector('span')?.textContent?.trim();
+      const pipelineName = row.querySelector('h4 a span')?.textContent?.trim();
       if (!pipelineName) return;
 
       actionBar.insertAdjacentElement('afterbegin', this._createBtn(pipelineName));

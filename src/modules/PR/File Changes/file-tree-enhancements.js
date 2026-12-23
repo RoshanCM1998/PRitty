@@ -26,8 +26,8 @@ PRitty.FileTreeEnhancements = (() => {
   // ─── Helpers ────────────────────────────────────────────────
 
   /**
-   * Parse GitHub's embedded JSON to build a Map<filePath, boolean> of viewed state.
-   * Falls back to an empty map if the data isn't available.
+   * Viewed state by diff id from GitHub's embedded JSON. Only a fallback for diffs that
+   * are not rendered yet: it is absent after in-page navigation and never updates.
    */
   function _parseViewedMap() {
     const map = new Map();
@@ -35,21 +35,10 @@ PRitty.FileTreeEnhancements = (() => {
       const scriptEl = document.querySelector(
         'script[data-target="react-app.embeddedData"]'
       );
-      if (!scriptEl) return map;
-      const data = JSON.parse(scriptEl.textContent);
-
-      // Navigate to diffSummaries — path may vary by GitHub version
-      const payload = data?.payload;
       const summaries =
-        payload?.pullRequestsChangesRoute?.diffSummaries ||
-        payload?.diffSummaries ||
-        payload?.comparison?.diffSummaries ||
-        [];
-
+        JSON.parse(scriptEl.textContent).payload.pullRequestsChangesRoute.diffSummaries;
       for (const entry of summaries) {
-        if (entry.path != null) {
-          map.set(entry.path, !!entry.markedAsViewed);
-        }
+        map.set(`diff-${entry.pathDigest}`, !!entry.markedAsViewed);
       }
     } catch {
       // Silently fall back to empty map
@@ -57,58 +46,16 @@ PRitty.FileTreeEnhancements = (() => {
     return map;
   }
 
-  /**
-   * Get the file path from a tree item's id attribute.
-   * GitHub sets id="file-tree-item-diff-<hash>" but the actual path
-   * is stored in the nested link or can be derived from the item.
-   */
-  function _getFilePathFromTreeItem(treeItem) {
-    // The tree item's id often encodes the file path in a diff hash.
-    // The actual path is in a tooltip or the text content of the link.
-    // Most reliable: look for a link with a tooltip/title or the visible text.
-    const link = treeItem.querySelector("a[href], [role='link']");
-    if (link) {
-      const title = link.getAttribute("title");
-      if (title) return title;
-    }
-
-    // Fallback: use the tree item's id — GitHub sets this as the file path
-    // for items like id="some/path/file.ts" or similar
-    const id = treeItem.getAttribute("id");
-    if (id) return id;
-
-    // Last resort: visible text
-    const content = treeItem.querySelector(SEL.FILE_TREE_ITEM_CONTENT);
-    return content ? content.textContent.trim() : null;
+  /** Id of the diff container a file row links to (href="#diff-<hash>"); null for folders. */
+  function _getDiffId(treeItem) {
+    if (_isFolder(treeItem)) return null;
+    const link = treeItem.querySelector('a[href*="#diff-"]');
+    return link ? link.getAttribute("href").split("#")[1] : null;
   }
 
-  /**
-   * Find the diff container for a given file path.
-   * Strategy: find the expand-all button with matching data-file-path,
-   * then traverse up to the diff container.
-   */
-  function _findDiffForPath(filePath) {
-    if (!filePath) return null;
-
-    // Try expand-all button with data-file-path
-    const expandBtn = document.querySelector(
-      `${SEL.DIFF_EXPAND_ALL_BTN}[data-file-path="${CSS.escape(filePath)}"]`
-    );
-    if (expandBtn) return expandBtn.closest("div[id^='diff-']");
-
-    // Fallback: search diff headers for matching file path text
-    const headers = document.querySelectorAll(SEL.DIFF_FILE_HEADER);
-    for (const header of headers) {
-      if (header.textContent.includes(filePath)) {
-        return header.closest("copilot-diff-entry, div[id^='diff-']") || header.parentElement;
-      }
-    }
-
-    // Fallback: find by anchor link matching the tree item id
-    const anchor = document.getElementById(filePath);
-    if (anchor) return anchor.closest("copilot-diff-entry, div[id^='diff-']") || anchor.parentElement;
-
-    return null;
+  function _findDiff(treeItem) {
+    const id = _getDiffId(treeItem);
+    return id ? document.getElementById(id) : null;
   }
 
   /**
@@ -163,9 +110,10 @@ PRitty.FileTreeEnhancements = (() => {
       requestAnimationFrame(() => _updateFolderCheckbox(treeItem));
     } else {
       // File checkbox
-      const filePath = _getFilePathFromTreeItem(treeItem);
-      const isViewed = viewedMap.get(filePath) || false;
-      checkbox.checked = isViewed;
+      const viewedBtn = _findViewedBtn(_findDiff(treeItem));
+      checkbox.checked = viewedBtn
+        ? _isViewedBtnPressed(viewedBtn)
+        : viewedMap.get(_getDiffId(treeItem)) || false;
 
       checkbox.addEventListener("click", (e) => {
         e.stopPropagation();
@@ -181,15 +129,13 @@ PRitty.FileTreeEnhancements = (() => {
    * Handle click on a file checkbox — toggle the native Viewed button.
    */
   function _onFileCheckboxClick(treeItem, checkbox) {
-    const filePath = _getFilePathFromTreeItem(treeItem);
-    const diffContainer = _findDiffForPath(filePath);
-    const viewedBtn = _findViewedBtn(diffContainer);
+    const viewedBtn = _findViewedBtn(_findDiff(treeItem));
 
     if (viewedBtn) {
-      viewedBtn.click();
       // The MutationObserver on aria-pressed will sync back,
       // but update immediately for responsiveness
       checkbox.checked = !_isViewedBtnPressed(viewedBtn);
+      viewedBtn.click();
     } else {
       // No diff loaded yet — revert checkbox
       checkbox.checked = !checkbox.checked;
@@ -216,9 +162,7 @@ PRitty.FileTreeEnhancements = (() => {
     for (const cb of childCheckboxes) {
       if (cb.checked !== targetState) {
         const childItem = cb.closest('li[role="treeitem"]');
-        const filePath = _getFilePathFromTreeItem(childItem);
-        const diffContainer = _findDiffForPath(filePath);
-        const viewedBtn = _findViewedBtn(diffContainer);
+        const viewedBtn = _findViewedBtn(_findDiff(childItem));
 
         if (viewedBtn) {
           const isPressed = _isViewedBtnPressed(viewedBtn);
@@ -335,22 +279,8 @@ PRitty.FileTreeEnhancements = (() => {
    * Given a native Viewed button that changed, find and update the matching tree checkbox.
    */
   function _syncTreeCheckboxFromDiff(viewedBtn, isPressed) {
-    // Find the file path from the diff container
-    const diffContainer = viewedBtn.closest(
-      "copilot-diff-entry, div[id^='diff-']"
-    );
-    if (!diffContainer) return;
-
-    // Try to get file path from expand-all button or header
-    const expandBtn = diffContainer.querySelector(SEL.DIFF_EXPAND_ALL_BTN);
-    const filePath = expandBtn
-      ? expandBtn.getAttribute("data-file-path")
-      : null;
-
-    if (!filePath) return;
-
     // O(1) lookup via pre-built map instead of O(n) querySelectorAll scan
-    const item = _treeItemMap.get(filePath);
+    const item = _treeItemMap.get(viewedBtn.closest(SEL.DIFF_CONTAINER)?.id);
     if (item) {
       const checkbox = item.querySelector(`.${CHECKBOX_CLASS}`);
       if (checkbox) {
@@ -424,25 +354,13 @@ PRitty.FileTreeEnhancements = (() => {
       // Skip if it's a folder (has aria-expanded — let native toggle work)
       if (_isFolder(treeItem)) return;
 
-      const filePath = _getFilePathFromTreeItem(treeItem);
-      if (!filePath) return;
-
-      const diffContainer = _findDiffForPath(filePath);
+      const diffContainer = _findDiff(treeItem);
       if (!diffContainer) return;
 
       // 2a — Expand collapsed diff
-      const header = diffContainer.querySelector(SEL.DIFF_FILE_HEADER);
-      if (header) {
-        const isCollapsed =
-          header.className.includes("collapsed") ||
-          diffContainer.querySelector("[data-details-container-group]")?.hasAttribute("hidden");
-
-        if (isCollapsed) {
-          // Click the chevron/toggle button in the header
-          const toggleBtn = header.querySelector("button");
-          if (toggleBtn) toggleBtn.click();
-        }
-      }
+      diffContainer
+        .querySelector(`${SEL.DIFF_FILE_HEADER} button:has(.octicon-chevron-right)`)
+        ?.click();
 
       // 2b — Expand all lines (wait for button to appear if diff was just expanded)
       const expandAllBtn = diffContainer.querySelector(SEL.DIFF_EXPAND_ALL_BTN);
@@ -464,24 +382,23 @@ PRitty.FileTreeEnhancements = (() => {
 
   // ─── Feature 3: Scroll Spy ─────────────────────────────────
 
-  /** Map<filePath, treeItem> built once for fast lookup. */
+  /** Map<diffId, treeItem> built once for fast lookup. */
   let _treeItemMap = new Map();
   /** Set of treeItem elements currently highlighted as active. */
   let _activeItems = new Set();
 
   function _buildTreeItemMap() {
     _treeItemMap.clear();
-    _activeItems.clear();
     const treeItems = document.querySelectorAll(SEL.FILE_TREE_ITEM);
     for (const item of treeItems) {
       if (_isFolder(item)) continue;
-      const path = _getFilePathFromTreeItem(item);
-      if (path) _treeItemMap.set(path, item);
+      const id = _getDiffId(item);
+      if (id) _treeItemMap.set(id, item);
     }
   }
 
   /** Track which diff containers are already observed. */
-  const _observedContainers = new WeakSet();
+  let _observedContainers = new WeakSet();
 
   /**
    * Observe any diff containers that exist but haven't been observed yet.
@@ -491,41 +408,36 @@ PRitty.FileTreeEnhancements = (() => {
     if (!_scrollSpyObserver) return;
     const headers = document.querySelectorAll(SEL.DIFF_FILE_HEADER);
     for (const h of headers) {
-      const container = h.closest("div[id^='diff-']");
+      const container = h.closest(SEL.DIFF_CONTAINER);
       if (container && !_observedContainers.has(container)) {
         _observedContainers.add(container);
         _scrollSpyObserver.observe(container);
+        // Diff rendered after the tree: replace the fallback state with the real one
+        const btn = _findViewedBtn(container);
+        if (btn) _syncTreeCheckboxFromDiff(btn, _isViewedBtnPressed(btn));
       }
     }
   }
 
   function _startScrollSpy() {
     _stopScrollSpy();
+    _observedContainers = new WeakSet();
     _buildTreeItemMap();
-
-    // Track which file paths are currently intersecting
-    const visiblePaths = new Set();
 
     _scrollSpyObserver = new IntersectionObserver(
       (entries) => {
         let firstAdded = null;
 
         for (const entry of entries) {
-          const pathEl = entry.target.querySelector("[data-file-path]");
-          const filePath = pathEl ? pathEl.getAttribute("data-file-path") : null;
-          if (!filePath) continue;
-
-          const item = _treeItemMap.get(filePath);
+          const item = _treeItemMap.get(entry.target.id);
 
           if (entry.isIntersecting) {
-            visiblePaths.add(filePath);
             if (item && !_activeItems.has(item)) {
               item.classList.add(ACTIVE_CLASS);
               _activeItems.add(item);
               if (!firstAdded) firstAdded = item;
             }
           } else {
-            visiblePaths.delete(filePath);
             if (item && _activeItems.has(item)) {
               item.classList.remove(ACTIVE_CLASS);
               _activeItems.delete(item);

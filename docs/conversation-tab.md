@@ -27,9 +27,10 @@ JS detects the DOM version (old vs new), finds containers using stable selectors
 .pull-discussion-timeline                    ← outer, gets .pritty-conv-outer
   .js-discussion                             ← timeline, gets .pritty-conv-timeline (order: 10)
     rails-partial (display: contents)
-      .js-command-palette-pull-body           ← PR body (moved out by JS, gets .pritty-pr-body, order: -10)
+      .TimelineItem                           ← PR body, in partial "….Body" (moved out by JS, gets .pritty-pr-body, order: -10)
+    rails-partial (display: contents)
       .js-timeline-item (many)               ← reversed by column-reverse
-      .discussion-timeline-actions            ← EMPTY in new DOM
+      .discussion-timeline-actions            ← deployment box, when there is one
   div.tmp-ml-md-6... (merge box)             ← order: 0 (default)
   rails-partial (display: contents)
     #issue-comment-box                       ← order: 0 (default)
@@ -81,8 +82,8 @@ PRitty.TimelineReorder = {
   REORDERED_ATTR: "data-pritty-reordered",
 
   apply() {
-    // 1. Find .js-discussion, skip if already reordered
-    // 2. Detect DOM version (new: .pull-discussion-timeline exists, .discussion-timeline-actions empty)
+    // 1. Find .js-discussion, skip if reordered and the PR body is already moved
+    // 2. Detect DOM version (new: .pull-discussion-timeline contains .js-discussion)
     // 3. Apply CSS classes to outer container and timeline
     // 4. Move PR body:
     //    - New DOM: insert before .js-discussion in outer (order: -10 floats to top)
@@ -94,7 +95,7 @@ PRitty.TimelineReorder = {
 
 Only **1 DOM mutation** (moving PR body). All other ordering handled by CSS.
 
-**Re-application:** The MutationObserver in `content.js` watches for `.js-discussion` losing its `data-pritty-reordered` attribute and re-applies.
+**Re-application:** `content.js` calls `apply()` on every DOM change, because GitHub can load the PR body after the timeline.
 
 ### Key DOM Targets
 
@@ -102,7 +103,7 @@ Only **1 DOM mutation** (moving PR body). All other ordering handled by CSS.
 |----------|---------|-----------|
 | `.pull-discussion-timeline` | Outer container (new DOM) | Stable (behavior class) |
 | `.js-discussion` | Timeline container | Stable (behavior class) |
-| `.js-command-palette-pull-body` | PR description body | Stable (behavior class) |
+| `rails-partial[data-partial-name$=".Body"] > .TimelineItem` | PR description body | Moderate (partial name) |
 | `#issue-comment-box` | Comment input area | Stable (ID) |
 | `.discussion-timeline-actions` | Legacy merge/comment container (empty in new DOM) | Stable but role changed |
 | `[class*="prc-PageLayout-ContentWrapper"]` | Page layout wrapper | Uses attribute-contains to survive hash changes |
@@ -114,6 +115,7 @@ Only **1 DOM mutation** (moving PR body). All other ordering handled by CSS.
 Timeline badges for labels, milestones, and project updates are hidden:
 
 ```css
+/* each prefixed with: .pritty-pr body:not(.pritty-show-conv-activity) */
 [data-channel-event-name="labels_updated"],
 [data-channel-event-name="projects_updated"],
 [data-channel-event-name="milestone_updated"] {
@@ -139,10 +141,12 @@ GitHub shows suggestion and guideline boxes below the comment input. These are h
 ## 4. Reviewer Name Magnification (in `base.css`)
 
 ```css
-[data-channel-event-name="reviewers_updated"] > form > span {
+.pritty-pr [data-channel-event-name="reviewers_updated"] > form > span > div {
   font-size: 1.25rem !important;
 }
 ```
+
+Reviewer rows only: the same span can also hold a "Requested changes must be addressed…" note.
 
 ---
 

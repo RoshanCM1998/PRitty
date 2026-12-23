@@ -59,8 +59,9 @@ PRitty.DiffNav = {
     let prevRow = null;
 
     for (const code of changedCodes) {
-      const row = code.closest("tr.diff-line-row");
-      if (!row) continue;
+      const row = code.closest("tr");
+      // Split view has two changed cells per row
+      if (!row || row === prevRow) continue;
 
       // New hunk if this row is not the immediate next sibling of the previous changed row
       if (!prevRow || row.previousElementSibling !== prevRow) {

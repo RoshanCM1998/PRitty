@@ -81,7 +81,7 @@ PRitty.ReviewButton = {
   _clickNative() {
     const currentTab = PRitty.GitHubState.getCurrentTab();
     if (currentTab === "files") {
-      const native = PRitty.Utils.findButtonByText("Submit review");
+      const native = document.querySelector(PRitty.Selectors.NATIVE_REVIEW_BTN);
       if (native) PRitty.Utils.scrollAndClick(native);
       return;
     }
@@ -89,7 +89,7 @@ PRitty.ReviewButton = {
     if (filesTab) {
       filesTab.click();
       const obs = new MutationObserver(() => {
-        const native = PRitty.Utils.findButtonByText("Submit review");
+        const native = document.querySelector(PRitty.Selectors.NATIVE_REVIEW_BTN);
         if (native) {
           obs.disconnect();
           PRitty.Utils.scrollAndClick(native);

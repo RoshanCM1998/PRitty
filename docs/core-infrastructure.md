@@ -16,30 +16,24 @@ window.PRitty = window.PRitty || {};
 // Attribute used to tag all PRitty-injected DOM elements for cleanup
 PRitty.INJECTED_ATTR = "data-pritty-injected";
 
-// Centralized GitHub DOM selectors
-PRitty.Selectors = {
-  PAGE_HEADER:        "#partial-discussion-header",
-  HEADER_ACTIONS:     ".gh-header-actions",
-  STATE_LABEL:        'span.State[data-view-component="true"]',
-  STATE_INDICATOR:    'span.State[data-view-component="true"], [class*="StateLabel"]',  // All tabs
-  TAB:                'nav[aria-label*="Pull request"] [role="tab"], nav[aria-label*="Pull request"] a.tabnav-tab',
-  SELECTED_TAB:       'nav[aria-label*="Pull request"] [role="tab"][aria-selected="true"], nav[aria-label*="Pull request"] a.tabnav-tab.selected',
-  CONFLICT_INDICATOR: '[class*="conflict" i], [aria-label*="conflict" i]',
-
-  // File tree sidebar (Files Changed tab)
-  FILE_TREE_SIDEBAR:      '#pr-file-tree',
-  FILE_TREE_ROOT:         '#pr-file-tree ul[role="tree"]',
-  FILE_TREE_ITEM:         '#pr-file-tree li[role="treeitem"]',
-  FILE_TREE_ITEM_CONTENT: '.PRIVATE_TreeView-item-content',
-
-  // Diff containers
-  DIFF_FILE_HEADER:       '[class*="DiffFileHeader-module__diff-file-header"]',
-  DIFF_EXPAND_ALL_BTN:    '.js-expand-all-difflines-button',
-  DIFF_VIEWED_BTN:        'button[class*="MarkAsViewedButton-module"]',
-};
+// Centralized GitHub DOM selectors — see the file for the full list
+PRitty.Selectors = { TAB, SELECTED_TAB, STATE_INDICATOR, CONFLICT_INDICATOR, /* … */ };
 ```
 
+**Choosing a selector:** prefer hooks GitHub sets on purpose — `data-telemetry-action`, `data-testid`, `data-component`, `data-diff-type`, `aria-*`, ids. Avoid CSS-module class names: their format has changed repeatedly (`Foo-module__bar__hash` → `bar__hash` on PR pages, `Foo-module_HASH_bar` on blob pages). Where a class is unavoidable, match only the local name, e.g. `[class*="markdownBlob"]`.
+
 **Why centralized selectors?** GitHub frequently changes DOM structure and class names. Centralizing selectors means you only need to update one file when this happens.
+
+---
+
+## Page Scope (`src/core/page-scope.js`)
+
+Runs at `document_start` on every GitHub page and keeps the `pritty-pr` class on `<html>` in sync with the URL, including GitHub's in-page navigation (`navigation` `currententrychange` event).
+
+All scripts and styles load on every GitHub page, because opening a PR from a list never reloads the page. So **any CSS rule that targets GitHub's own elements on PR pages must start with `.pritty-pr`**, or it will leak into Issues, Actions, etc.
+
+- `PRitty.PageScope.isPR()` — is this URL a PR page
+- `PRitty.PageScope.sync()` — re-apply the class
 
 ---
 
@@ -83,7 +77,7 @@ const el = await PRitty.Utils.waitForElement(".some-selector");
 Finds a PR tab element by partial text match:
 
 ```js
-// Searches all [role="tab"] elements for textContent including label
+// Searches the PR navigation links for textContent including label
 const checksTab = PRitty.Utils.findTab("Checks");     // → Checks tab element
 const filesTab  = PRitty.Utils.findTab("Files changed"); // → Files tab element
 ```
@@ -103,7 +97,7 @@ Find native GitHub buttons, **excluding** PRitty's own buttons:
 
 ```js
 // Exact match (trimmed)
-PRitty.Utils.findButtonByText("Submit review");
+PRitty.Utils.findButtonByText("Ready for review");
 // Prefix match (trimmed, startsWith)
 PRitty.Utils.findButtonByPrefix("Squash and merge");
 ```
@@ -153,9 +147,8 @@ const state = PRitty.GitHubState.getPRState();
 ```
 
 **Detection logic:**
-- Reads `span.State[data-view-component="true"]` element
-- Checks `reviewable_state` attribute for draft, CSS class modifiers (`State--merged`, `State--closed`), `title` attribute, and `textContent` as fallbacks
-- Scans for conflict indicators via `CONFLICT_INDICATOR` selector
+- Reads the text of the first `[data-component="StateLabel"]` (the PR header): Draft / Merged / Closed
+- `CONFLICT_INDICATOR` matches the merge box's "Conflicts" section only when it shows the alert icon — clean PRs have that section too
 - Searches for merge button by prefix: "Merge pull request", "Squash and merge", "Rebase and merge"
 - `mergeEnabled` = merge button exists AND is not disabled
 
@@ -168,7 +161,7 @@ PRitty.GitHubState.getCurrentTab();
 // → "conversation" | "commits" | "checks" | "files"
 ```
 
-Reads the selected PR tab element text (supports both `role="tab"` and `a.tabnav-tab.selected` variants). Defaults to `"conversation"`.
+Reads the text of the PR navigation link with `aria-current="page"`. Defaults to `"conversation"`.
 
 ---
 
@@ -199,48 +192,19 @@ IIFE that bootstraps and manages the extension lifecycle.
 
 ### `inject()`
 
-```js
-function inject() {
-  // Remove all previously injected PRitty elements
-  document.querySelectorAll(`[${ATTR}]`).forEach((el) => el.remove());
-  // Create fresh header actions bar
-  document.body.appendChild(PRitty.HeaderActions.createAll());
-}
-```
+Replaces the floating action bar (`.pritty-actions`). Only the bar: other features' nodes also carry `data-pritty-injected`.
+
+### `enhance()`
+
+Applies every PR feature to the current DOM. Idempotent; runs once at start and on every DOM change.
+
+1. Not a PR page → remove the bar and scroll button, stop
+2. Inject the bar if missing, or if a different PR was opened
+3. Scroll button, timeline order, file tree, diff nav, split resizer, Azure re-run, comment shortcut, markdown preview
 
 ### `init()`
 
-```js
-function init() {
-  // 1. URL guard: only run on /pull/\d+ pages
-  if (!window.location.pathname.match(/\/pull\/\d+/)) return;
-
-  // 2. Initial injection
-  inject();
-
-  // 3. Create scroll-to-top button
-  PRitty.ScrollTop.create();
-
-  // 4. MutationObserver for SPA navigation resilience
-  const observer = new MutationObserver(() => {
-    if (!window.location.pathname.match(/\/pull\/\d+/)) return;
-    // Re-inject if PRitty elements were removed (Turbo navigation)
-    if (!document.querySelector(`[${ATTR}]`)) inject();
-    // Re-apply timeline reorder if discussion was reset
-    const discussion = document.querySelector(".js-discussion");
-    if (discussion && !discussion.hasAttribute(PRitty.TimelineReorder.REORDERED_ATTR)) {
-      PRitty.TimelineReorder.apply();
-    }
-
-    // File tree enhancements (Files Changed tab)
-    const fileTree = document.querySelector(PRitty.Selectors.FILE_TREE_SIDEBAR);
-    if (fileTree && !fileTree.hasAttribute('data-pritty-tree-enhanced')) {
-      PRitty.FileTreeEnhancements.init();
-    }
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-}
-```
+Runs on every GitHub page: loads settings, calls `enhance()`, then observes `<html>` (not `<body>`, which Turbo can swap) and re-runs `enhance()` once per animation frame when the DOM changes.
 
 ### Bootstrap
 
@@ -258,6 +222,8 @@ if (document.readyState === "loading") {
 
 ```
 namespace.js
+  ↓
+page-scope.js (document_start) ◄── used by content.js
   ↓
 icons.js ──────────────────────────────────────┐
   ↓                                            │

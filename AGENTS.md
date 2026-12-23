@@ -28,6 +28,7 @@ Before writing any code, complete these steps in order:
 | Markdown blob preview | `docs/README.md` (#13) | `src/modules/Repo/markdown-blob-preview.js`, `styles/markdown-blob-preview.css` |
 | Settings popup (feature toggles) | `docs/comment-shortcut.md` | `popup/popup.html`, `popup/popup.js`, `popup/popup.css`, `src/core/settings.js` |
 | Namespace / selectors | `docs/core-infrastructure.md` | `src/core/namespace.js` |
+| PR page scoping (`.pritty-pr`) | `docs/core-infrastructure.md` | `src/core/page-scope.js` |
 | Utils | `docs/core-infrastructure.md` | `src/core/utils.js` |
 | Icons | `docs/core-infrastructure.md` | `src/core/icons.js` |
 | GitHub state reader | `docs/core-infrastructure.md` | `src/modules/PR/action-buttons-bar/github-state.js` |
@@ -87,7 +88,8 @@ styles/            → Global CSS (base.css for layout, buttons.css for buttons)
 
 Defined in `manifest.json`. Order matters — each module depends on prior ones:
 
-1. Core: `namespace.js` → `icons.js` → `utils.js`
+0. At `document_start`: `namespace.js` → `page-scope.js`
+1. Core: `settings.js` → `Repo/*` → `icons.js` → `utils.js`
 2. State: `PR/action-buttons-bar/github-state.js`
 3. Modules: `PR/checks-rerun.js` → `PR/comment-shortcut.js` → `PR/action-buttons-bar/pr-actions-button.js` → `PR/action-buttons-bar/review-button.js` → `PR/Conversation/timeline-reorder.js` → `PR/scroll-top.js` → `PR/File Changes/diff-nav-buttons.js` → `PR/File Changes/split-diff-resizer.js` → `PR/File Changes/file-tree-enhancements.js` → `PR/File Changes/markdown-preview.js`
 4. Assembly: `PR/action-buttons-bar/header-actions.js`
@@ -125,6 +127,7 @@ Then add the file path to `manifest.json` in the correct load order position.
 
 - Use `pritty-` prefix for all class names
 - Add to `styles/base.css` for layout/positioning, or `styles/buttons.css` for button styles
+- Scripts and CSS load on every GitHub page. Rules that target GitHub's own elements on PRs must start with `.pritty-pr`
 - Use section comments: `/* === Section Name === */`
 - Prefer CSS `flex-direction: column-reverse` over JS DOM manipulation for reordering
 - Z-index layers: `999` (action bar) > `100` (dropdown) > `99` (scroll button)
@@ -142,7 +145,7 @@ PRitty.Utils.scrollAndClick(btn);
 
 ### Adding GitHub DOM Selectors
 
-All GitHub-specific selectors are centralized in `src/core/namespace.js` under `PRitty.Selectors`. When GitHub changes their DOM, update selectors there — never hardcode selectors in individual modules.
+All GitHub-specific selectors are centralized in `src/core/namespace.js` under `PRitty.Selectors`. When GitHub changes their DOM, update selectors there — never hardcode selectors in individual modules. Prefer `data-*` / `aria-*` hooks over class names (see `docs/core-infrastructure.md`).
 
 ---
 

@@ -1,6 +1,6 @@
 # Comment Shortcut
 
-Removes GitHub's **"Start a review"** button from inline diff comment forms and makes **Ctrl+Enter** post a direct comment immediately.
+Hides GitHub's **"Start a review"** button from inline diff comment forms and makes **Ctrl+Enter** post a direct comment immediately.
 
 ---
 
@@ -11,12 +11,12 @@ GitHub's inline diff comment forms have three submit buttons:
 | Button | Behaviour |
 |--------|-----------|
 | **Start a review** | Adds the comment to a pending review (requires a separate publish step) |
-| **Add single comment** | Posts the comment immediately — no pending review |
+| **Comment** (formerly **Add single comment**) | Posts the comment immediately — no pending review |
 | **Reply** | Posts an immediate reply in a comment thread |
 
 By default, GitHub's Ctrl+Enter fires "Start a review". This module:
 
-1. **Removes the "Start a review" button** from the DOM every time GitHub renders an inline form.
+1. **Hides the "Start a review" button** (`.pritty-hidden`) every time GitHub renders an inline form. Hidden, not removed: React owns the node and can throw if it is gone.
 2. **Intercepts Ctrl+Enter** (capture phase, before GitHub's own handler) and clicks the appropriate direct-comment button instead.
 
 ---
@@ -45,16 +45,16 @@ Toggle in the PRitty popup (toolbar icon → "Direct comment shortcut").
 
 | Target | Purpose |
 |--------|---------|
-| `button[type="submit"]` (text = `"Start a review"`) | Removed on every MutationObserver tick |
-| `button[type="submit"]` (text = `"Reply"`) | Ctrl+Enter target — reply threads |
-| `button[type="submit"]` (text = `"Add single comment"`) | Ctrl+Enter target — new inline comments |
-| `button[type="submit"]` (text = `"Comment"`) | Ctrl+Enter target — main PR comment box |
+| `PRitty.Selectors.MD_EDITOR_REACT` | The comment form: a `<fieldset>` holding the textarea and its buttons |
+| `button` (text = `"Start a review"`) | Hidden on every MutationObserver tick |
+| `button` (text = `"Reply"`) | Ctrl+Enter target — reply threads |
+| `button` (text = `"Comment"` / `"Add single comment"`) | Ctrl+Enter target — new inline comments |
 
 ---
 
 ## Integration
 
-- `PRitty.CommentShortcut.init()` is called **once** in `content.js → init()` (guarded by `_initialized`). Sets up the document-level `keydown` listener.
+- `PRitty.CommentShortcut.init()` is called from `content.js → enhance()` and only acts once (guarded by `_initialized`). Sets up the document-level `keydown` listener.
 - `PRitty.CommentShortcut.removeStartReviewButtons()` is called inside the `MutationObserver` in `content.js` on every DOM tick, so inline forms are cleaned up as soon as GitHub renders them.
 - Both calls are wrapped in `if (PRitty.Settings.get('commentShortcut'))` so they only run when the toggle is on.
 
@@ -67,6 +67,6 @@ The `keydown` listener is registered with `capture: true` on `document`, so it f
 Button priority order inside a form:
 1. `"Reply"` — reply thread forms
 2. `"Add single comment"` — new inline diff comment forms
-3. `"Comment"` — main PR conversation comment box
+3. `"Comment"` — new inline diff comment forms (current label)
 
-If none are found (or all disabled), the event propagates normally.
+If none are found (or it is disabled, including `aria-disabled="true"`), the event propagates normally.
